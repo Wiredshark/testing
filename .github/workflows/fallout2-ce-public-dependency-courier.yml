@@ -1,6 +1,9 @@
 name: Fallout 2 CE Public Dependency Courier
 
 on:
+  push:
+    paths:
+      - .github/workflows/fallout2-ce-public-dependency-courier.yml
   pull_request:
     branches:
       - main
