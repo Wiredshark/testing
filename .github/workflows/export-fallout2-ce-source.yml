@@ -17,9 +17,9 @@ defaults:
 
 jobs:
   export-source:
-    name: Package exact upstream public source
+    name: Package exact upstream public source and dependencies
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout exact upstream Fallout 2 CE source
@@ -30,32 +30,65 @@ jobs:
           path: fallout2-ce
           fetch-depth: 1
 
+      - name: Checkout exact fpattern source
+        uses: actions/checkout@v4
+        with:
+          repository: alexbatalov/fpattern
+          ref: 8523173ec252c3b796fcdfca0fcc6329642fbbe3
+          path: dependencies/fpattern
+          fetch-depth: 1
+
+      - name: Checkout exact SDL2 source
+        uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-2.26.1
+          path: dependencies/sdl2
+          fetch-depth: 1
+
+      - name: Checkout exact zlib source
+        uses: actions/checkout@v4
+        with:
+          repository: madler/zlib
+          ref: v1.3.1
+          path: dependencies/zlib
+          fetch-depth: 1
+
       - name: Verify and package source
         run: |
           set -euo pipefail
           test "$(git -C fallout2-ce rev-parse HEAD)" = \
             e97087b9582f37075db347a89898887320753f8b
-          rm -rf fallout2-ce/.git
+          test "$(git -C dependencies/fpattern rev-parse HEAD)" = \
+            8523173ec252c3b796fcdfca0fcc6329642fbbe3
+          test "$(git -C dependencies/sdl2 describe --tags --exact-match)" = \
+            release-2.26.1
+          test "$(git -C dependencies/zlib describe --tags --exact-match)" = \
+            v1.3.1
+          rm -rf fallout2-ce/.git dependencies/fpattern/.git dependencies/sdl2/.git dependencies/zlib/.git
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
-          root = Path('fallout2-ce')
+          roots = [Path('fallout2-ce'), Path('dependencies')]
           rows = []
-          for path in sorted(p for p in root.rglob('*') if p.is_file()):
-              data = path.read_bytes()
-              rows.append(f"{hashlib.sha256(data).hexdigest()}  {path.as_posix()}")
-          Path('source-sha256.txt').write_text('\n'.join(rows) + '\n', encoding='utf-8')
+          for root in roots:
+              for path in sorted(p for p in root.rglob('*') if p.is_file()):
+                  data = path.read_bytes()
+                  rows.append(f"{hashlib.sha256(data).hexdigest()}  {path.as_posix()}")
+          Path('public-source-sha256.txt').write_text('\n'.join(rows) + '\n', encoding='utf-8')
           PY
-          zip -q -r fallout2-ce-e97087b-source.zip fallout2-ce source-sha256.txt
-          sha256sum fallout2-ce-e97087b-source.zip | tee archive-sha256.txt
+          zip -q -r fallout2-ce-e97087b-source.zip fallout2-ce public-source-sha256.txt
+          zip -q -r fallout2-ce-pinned-dependencies.zip dependencies public-source-sha256.txt
+          sha256sum fallout2-ce-e97087b-source.zip fallout2-ce-pinned-dependencies.zip | tee archive-sha256.txt
 
       - name: Upload public source archive
         uses: actions/upload-artifact@v4
         with:
-          name: fallout2-ce-e97087b-public-source
+          name: fallout2-ce-e97087b-public-source-and-dependencies
           path: |
             fallout2-ce-e97087b-source.zip
+            fallout2-ce-pinned-dependencies.zip
             archive-sha256.txt
-            source-sha256.txt
+            public-source-sha256.txt
           if-no-files-found: error
           retention-days: 7
