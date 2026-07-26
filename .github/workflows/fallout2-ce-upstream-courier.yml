@@ -4,13 +4,16 @@ on:
   push:
     paths:
       - .github/workflows/fallout2-ce-upstream-courier.yml
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: fallout2-ce-public-upstream-courier
+  group: fallout2-ce-public-upstream-courier-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
