@@ -1,0 +1,77 @@
+name: Fallout 2 CE Public Dependency Courier
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fallout2-ce-public-dependency-courier-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  archive-public-dependencies:
+    name: Archive exact public build dependencies
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out SDL 2.26.1
+        uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: release-2.26.1
+          path: sdl
+          fetch-depth: 1
+
+      - name: Check out fpattern 1.9
+        uses: actions/checkout@v4
+        with:
+          repository: alexbatalov/fpattern
+          ref: 8523173ec252c3b796fcdfca0fcc6329642fbbe3
+          path: fpattern
+          fetch-depth: 1
+
+      - name: Check out zlib 1.3.1
+        uses: actions/checkout@v4
+        with:
+          repository: madler/zlib
+          ref: v1.3.1
+          path: zlib
+          fetch-depth: 1
+
+      - name: Verify and archive tracked public source
+        run: |
+          set -euo pipefail
+          mkdir -p artifact/dependencies
+          test "$(git -C fpattern rev-parse HEAD)" = 8523173ec252c3b796fcdfca0fcc6329642fbbe3
+          for dependency in sdl fpattern zlib; do
+            commit="$(git -C "$dependency" rev-parse HEAD)"
+            test -z "$(git -C "$dependency" status --porcelain=v1)"
+            git -C "$dependency" archive \
+              --format=tar.gz \
+              --prefix="$dependency/" \
+              "$commit" \
+              > "artifact/dependencies/$dependency-$commit.tar.gz"
+            sha256sum "artifact/dependencies/$dependency-$commit.tar.gz"
+          done | tee artifact/dependencies/archive-sha256.txt
+          {
+            printf 'schema=fallout2-ce-public-dependency-courier-v1\n'
+            printf 'sdl_ref=release-2.26.1\n'
+            printf 'sdl_commit=%s\n' "$(git -C sdl rev-parse HEAD)"
+            printf 'fpattern_commit=%s\n' "$(git -C fpattern rev-parse HEAD)"
+            printf 'zlib_ref=v1.3.1\n'
+            printf 'zlib_commit=%s\n' "$(git -C zlib rev-parse HEAD)"
+          } > artifact/dependencies/evidence.txt
+
+      - name: Upload public dependency source
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-ce-public-dependencies
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 1
