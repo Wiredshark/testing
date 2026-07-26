@@ -1,0 +1,58 @@
+name: Export Fallout 2 CE Public Source
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  export-source:
+    name: Package exact upstream public source
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout exact upstream Fallout 2 CE source
+        uses: actions/checkout@v4
+        with:
+          repository: alexbatalov/fallout2-ce
+          ref: e97087b9582f37075db347a89898887320753f8b
+          path: fallout2-ce
+          fetch-depth: 1
+
+      - name: Verify and package source
+        run: |
+          set -euo pipefail
+          test "$(git -C fallout2-ce rev-parse HEAD)" = \
+            e97087b9582f37075db347a89898887320753f8b
+          rm -rf fallout2-ce/.git
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          root = Path('fallout2-ce')
+          rows = []
+          for path in sorted(p for p in root.rglob('*') if p.is_file()):
+              data = path.read_bytes()
+              rows.append(f"{hashlib.sha256(data).hexdigest()}  {path.as_posix()}")
+          Path('source-sha256.txt').write_text('\n'.join(rows) + '\n', encoding='utf-8')
+          PY
+          zip -q -r fallout2-ce-e97087b-source.zip fallout2-ce source-sha256.txt
+          sha256sum fallout2-ce-e97087b-source.zip | tee archive-sha256.txt
+
+      - name: Upload public source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-ce-e97087b-public-source
+          path: |
+            fallout2-ce-e97087b-source.zip
+            archive-sha256.txt
+            source-sha256.txt
+          if-no-files-found: error
+          retention-days: 7
