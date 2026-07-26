@@ -3,6 +3,9 @@ name: Export Fallout 2 CE Public Source
 on:
   push:
     branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
